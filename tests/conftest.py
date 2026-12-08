@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Carga el paquete sin ejecutar `__init__.py`, que importa Home Assistant.
 
-Así las pruebas de `boveda.py` corren con Python pelado: ahí está todo lo que se
+Así las pruebas de `broker.py` corren con Python pelado: ahí está todo lo que se
 decide sin red, sin núcleo y sin credenciales.
 """
 
