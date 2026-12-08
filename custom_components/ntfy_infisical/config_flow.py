@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: MIT
-"""Configuración por interfaz: de dónde se lee el secreto y a quién se le aplica."""
+"""Configuración por interfaz: contra qué broker se rota y a qué entrada se aplica.
+
+La validación no rota nada: comprueba que el carnet abre sesión en Infisical y
+que el broker responde. Rotar de verdad es trabajo del temporizador o del
+servicio, nunca de un formulario.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +15,9 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -18,30 +26,33 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .boveda import BovedaAuthError, BovedaError, BovedaSinSecreto, parece_credencial_ntfy
+from .broker import error_de_login, esta_cifrada, url_login, url_salud
 from .const import (
+    CLAVE_URL_DESTINO,
+    CONF_BROKER_URL,
+    CONF_CLIENT_ID,
+    CONF_CLIENT_SECRET,
+    CONF_DIAS,
     CONF_ENTRY_ID,
-    CONF_ENVIRONMENT,
-    CONF_PATH,
-    CONF_PROJECT_ID,
-    CONF_SECRET_KEY,
-    CONF_SERVICE_TOKEN,
-    CONF_URL,
+    CONF_IDENTIDAD,
+    CONF_INFISICAL_URL,
+    CONF_NTFY_URL,
+    CONF_TOPIC_PRUEBA,
     CONF_VERIFY_SSL,
-    DEFAULT_ENVIRONMENT,
-    DEFAULT_PATH,
-    DEFAULT_SECRET_KEY,
-    DEFAULT_URL,
+    DEFAULT_BROKER_URL,
+    DEFAULT_DIAS,
+    DEFAULT_INFISICAL_URL,
+    DEFAULT_TOPIC_PRUEBA,
     DOMAIN,
     DOMINIO_DESTINO,
 )
-from .sincronizacion import leer_credencial
+from .rotacion import pedir_json
 
 
 class NtfyInfisicalConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Alta y reconfiguración de la sincronización."""
+    """Alta y reconfiguración de la rotación."""
 
-    VERSION = 1
+    VERSION = 2
 
     def _destinos(self) -> dict[str, str]:
         """Entradas de ntfy entre las que se puede elegir."""
@@ -50,33 +61,39 @@ class NtfyInfisicalConfigFlow(ConfigFlow, domain=DOMAIN):
             for entrada in self.hass.config_entries.async_entries(DOMINIO_DESTINO)
         }
 
+    def _url_destino(self, entry_id: str) -> str:
+        """URL de ntfy tal como la guardó su propia entrada, si se puede leer."""
+        entrada = self.hass.config_entries.async_get_entry(entry_id)
+        if entrada is None or esta_cifrada(entrada.data):
+            return ""
+        return str(entrada.data.get(CLAVE_URL_DESTINO) or "")
+
     def _esquema(
         self, destinos: dict[str, str], datos: dict[str, Any], *, alta: bool
     ) -> vol.Schema:
-        token = (
-            vol.Required(CONF_SERVICE_TOKEN)
+        secreto = (
+            vol.Required(CONF_CLIENT_SECRET)
             if alta
-            else vol.Optional(CONF_SERVICE_TOKEN, default="")
+            else vol.Optional(CONF_CLIENT_SECRET, default="")
         )
+        elegido = str(datos.get(CONF_ENTRY_ID) or "")
         return vol.Schema(
             {
-                vol.Required(CONF_URL, default=datos.get(CONF_URL, DEFAULT_URL)): TextSelector(
-                    TextSelectorConfig(type=TextSelectorType.URL)
-                ),
-                vol.Required(CONF_PROJECT_ID, default=datos.get(CONF_PROJECT_ID, "")): TextSelector(
+                vol.Required(
+                    CONF_INFISICAL_URL,
+                    default=datos.get(CONF_INFISICAL_URL, DEFAULT_INFISICAL_URL),
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
+                vol.Required(
+                    CONF_BROKER_URL, default=datos.get(CONF_BROKER_URL, DEFAULT_BROKER_URL)
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
+                vol.Required(CONF_IDENTIDAD, default=datos.get(CONF_IDENTIDAD, "")): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.TEXT)
                 ),
-                vol.Required(
-                    CONF_ENVIRONMENT, default=datos.get(CONF_ENVIRONMENT, DEFAULT_ENVIRONMENT)
-                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
-                vol.Required(CONF_PATH, default=datos.get(CONF_PATH, DEFAULT_PATH)): TextSelector(
+                vol.Required(CONF_CLIENT_ID, default=datos.get(CONF_CLIENT_ID, "")): TextSelector(
                     TextSelectorConfig(type=TextSelectorType.TEXT)
                 ),
-                vol.Required(
-                    CONF_SECRET_KEY, default=datos.get(CONF_SECRET_KEY, DEFAULT_SECRET_KEY)
-                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
-                token: TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
-                vol.Required(CONF_ENTRY_ID, default=datos.get(CONF_ENTRY_ID, "")): SelectSelector(
+                secreto: TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
+                vol.Required(CONF_ENTRY_ID, default=elegido): SelectSelector(
                     SelectSelectorConfig(
                         options=[
                             {"value": entrada_id, "label": titulo}
@@ -85,6 +102,17 @@ class NtfyInfisicalConfigFlow(ConfigFlow, domain=DOMAIN):
                         mode=SelectSelectorMode.DROPDOWN,
                     )
                 ),
+                vol.Required(
+                    CONF_NTFY_URL,
+                    default=datos.get(CONF_NTFY_URL) or self._url_destino(elegido),
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.URL)),
+                vol.Required(CONF_DIAS, default=datos.get(CONF_DIAS, DEFAULT_DIAS)): NumberSelector(
+                    NumberSelectorConfig(min=1, max=365, step=1, mode=NumberSelectorMode.BOX)
+                ),
+                vol.Required(
+                    CONF_TOPIC_PRUEBA,
+                    default=datos.get(CONF_TOPIC_PRUEBA, DEFAULT_TOPIC_PRUEBA),
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
                 vol.Optional(
                     CONF_VERIFY_SSL, default=bool(datos.get(CONF_VERIFY_SSL, True))
                 ): BooleanSelector(),
@@ -92,23 +120,44 @@ class NtfyInfisicalConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def _async_validar(self, datos: dict[str, Any]) -> str | None:
-        """Lee el secreto con los datos del formulario. Devuelve la clave de error."""
-        destino = self.hass.config_entries.async_get_entry(str(datos[CONF_ENTRY_ID]))
-        if destino is None or destino.domain != DOMINIO_DESTINO:
-            return "sin_destino"
+        """Carnet válido y broker vivo. No crea ni rota ningún token."""
         session = async_get_clientsession(
             self.hass, verify_ssl=bool(datos.get(CONF_VERIFY_SSL, True))
         )
         try:
-            valor = await leer_credencial(session, dict(datos))
-        except BovedaAuthError:
-            return "invalid_auth"
-        except BovedaSinSecreto:
-            return "sin_secreto"
-        except BovedaError:
+            status, cuerpo = await pedir_json(
+                session,
+                "POST",
+                url_login(str(datos[CONF_INFISICAL_URL])),
+                json={
+                    "clientId": datos[CONF_CLIENT_ID],
+                    "clientSecret": datos[CONF_CLIENT_SECRET],
+                },
+            )
+        except Exception:
             return "cannot_connect"
-        if not parece_credencial_ntfy(valor):
-            return "credencial_invalida"
+        error = error_de_login(status)
+        if error is not None:
+            return "invalid_auth"
+        jwt = (cuerpo or {}).get("accessToken") if isinstance(cuerpo, dict) else None
+        if not jwt:
+            return "invalid_auth"
+
+        try:
+            status, _ = await pedir_json(
+                session,
+                "GET",
+                url_salud(str(datos[CONF_BROKER_URL])),
+                headers={"Authorization": f"Bearer {jwt}"},
+            )
+        except Exception:
+            return "broker_inaccesible"
+        if status == 403:
+            return "ip_no_autorizada"
+        if status != 200:
+            return "broker_inaccesible"
+        if not str(datos.get(CONF_NTFY_URL) or "").strip():
+            return "falta_url_ntfy"
         return None
 
     async def async_step_user(self, datos: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -118,17 +167,17 @@ class NtfyInfisicalConfigFlow(ConfigFlow, domain=DOMAIN):
 
         errores: dict[str, str] = {}
         if datos is not None:
-            await self.async_set_unique_id(
-                f"{datos[CONF_URL]}#{datos[CONF_PROJECT_ID]}#{datos[CONF_PATH]}"
-                f"#{datos[CONF_SECRET_KEY]}"
-            )
+            await self.async_set_unique_id(f"{datos[CONF_BROKER_URL]}#{datos[CONF_ENTRY_ID]}")
             self._abort_if_unique_id_configured()
             error = await self._async_validar(datos)
             if error:
                 errores["base"] = error
             else:
                 return self.async_create_entry(
-                    title=f"{datos[CONF_SECRET_KEY]} ← {datos[CONF_PATH]}",
+                    title=(
+                        f"{datos.get(CONF_IDENTIDAD) or 'ntfy'}"
+                        f" → {destinos.get(datos[CONF_ENTRY_ID], '')}"
+                    ),
                     data=datos,
                 )
         return self.async_show_form(
@@ -143,10 +192,10 @@ class NtfyInfisicalConfigFlow(ConfigFlow, domain=DOMAIN):
         errores: dict[str, str] = {}
 
         if datos is not None:
-            # Sin token nuevo se conserva el que ya estaba.
+            # Sin secreto nuevo se conserva el que ya estaba.
             completo = dict(datos)
-            if not completo.get(CONF_SERVICE_TOKEN):
-                completo[CONF_SERVICE_TOKEN] = entrada.data[CONF_SERVICE_TOKEN]
+            if not completo.get(CONF_CLIENT_SECRET):
+                completo[CONF_CLIENT_SECRET] = entrada.data[CONF_CLIENT_SECRET]
             error = await self._async_validar(completo)
             if error:
                 errores["base"] = error

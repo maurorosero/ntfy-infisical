@@ -2,69 +2,77 @@
   "config": {
     "step": {
       "user": {
-        "title": "Sincronizar la credencial de ntfy",
-        "description": "De dónde se lee el secreto y a qué entrada de ntfy se le aplica.",
+        "title": "Rotar la credencial de ntfy",
+        "description": "Contra qué broker se pide la credencial nueva y a qué entrada de ntfy se aplica.",
         "data": {
-          "url": "URL de Infisical",
-          "project_id": "Proyecto",
-          "environment": "Entorno",
-          "path": "Ruta del secreto",
-          "secret_key": "Nombre del secreto",
-          "service_token": "Token del servicio",
+          "infisical_url": "URL de Infisical",
+          "broker_url": "URL del broker",
+          "identidad": "Identidad de máquina",
+          "client_id": "Client ID del carnet",
+          "client_secret": "Client secret del carnet",
           "entry_id": "Entrada de ntfy",
+          "ntfy_url": "URL de ntfy",
+          "dias": "Rotar cada (días)",
+          "topic_prueba": "Canal de la publicación de prueba",
           "verify_ssl": "Verificar el certificado"
         }
       },
       "reconfigure": {
-        "title": "Reconfigurar la sincronización",
-        "description": "Dejá el token del servicio vacío para conservar el actual.",
+        "title": "Reconfigurar la rotación",
+        "description": "Dejá el client secret vacío para conservar el actual.",
         "data": {
-          "url": "URL de Infisical",
-          "project_id": "Proyecto",
-          "environment": "Entorno",
-          "path": "Ruta del secreto",
-          "secret_key": "Nombre del secreto",
-          "service_token": "Token del servicio",
+          "infisical_url": "URL de Infisical",
+          "broker_url": "URL del broker",
+          "identidad": "Identidad de máquina",
+          "client_id": "Client ID del carnet",
+          "client_secret": "Client secret del carnet",
           "entry_id": "Entrada de ntfy",
+          "ntfy_url": "URL de ntfy",
+          "dias": "Rotar cada (días)",
+          "topic_prueba": "Canal de la publicación de prueba",
           "verify_ssl": "Verificar el certificado"
         }
       }
     },
     "error": {
-      "cannot_connect": "No pude hablar con la bóveda.",
-      "invalid_auth": "La bóveda rechazó el token del servicio.",
-      "sin_secreto": "La bóveda respondió, pero no trae ese secreto.",
-      "credencial_invalida": "El secreto no tiene forma de credencial de ntfy.",
-      "sin_destino": "La entrada de ntfy elegida ya no existe."
+      "cannot_connect": "No pude hablar con Infisical.",
+      "invalid_auth": "Infisical rechazó el carnet: revisá el client ID y el client secret.",
+      "broker_inaccesible": "El broker no respondió.",
+      "ip_no_autorizada": "El broker no acepta pedidos desde esta dirección.",
+      "falta_url_ntfy": "Falta la URL de ntfy."
     },
     "abort": {
-      "already_configured": "Esa combinación ya está configurada.",
+      "already_configured": "Esa combinación de broker y entrada ya está configurada.",
       "sin_entrada_ntfy": "Primero hay que configurar la integración ntfy.",
-      "reconfigure_successful": "La sincronización quedó reconfigurada."
+      "reconfigure_successful": "La rotación quedó reconfigurada."
     }
   },
   "issues": {
-    "service_token_invalido": {
-      "title": "El token del servicio de Infisical no sirve",
-      "description": "La bóveda respondió {detalle}. Reconfigurá la integración con un token vigente; mientras tanto la entrada de ntfy conserva la credencial que ya tenía."
+    "credencial_rechazada": {
+      "title": "El carnet de la identidad no sirve",
+      "description": "Infisical rechazó el carnet ({detalle}). Reconfigurá la integración con un client secret vigente; mientras tanto la entrada de ntfy conserva la credencial que ya tenía."
     },
-    "secreto_ausente": {
-      "title": "El secreto no está en la bóveda",
-      "description": "La lectura falló con {detalle}. Revisá la ruta y el nombre del secreto; la entrada de ntfy sigue con su credencial anterior."
+    "broker_inaccesible": {
+      "title": "No pude hablar con el broker",
+      "description": "El pedido falló con {detalle}. La entrada de ntfy conserva la credencial que ya tenía."
     },
-    "sincronizacion_fallida": {
-      "title": "No se pudo aplicar la credencial",
-      "description": "La escritura falló con {detalle}. Se restauró el valor anterior de la entrada de ntfy."
+    "identidad_sin_autorizacion": {
+      "title": "El broker no autoriza a esta identidad",
+      "description": "El broker respondió {detalle}. Agregá la identidad al mapa del broker o revisá el nombre."
     },
-    "boveda_inaccesible": {
-      "title": "No pude llegar a la bóveda",
-      "description": "La lectura falló con {detalle}. La entrada de ntfy conserva la credencial que ya tenía."
+    "rotacion_fallida": {
+      "title": "No se pudo completar la rotación",
+      "description": "La rotación falló con {detalle}. Se restauró la credencial anterior de la entrada de ntfy."
+    },
+    "revocacion_fallida": {
+      "title": "Quedó una credencial vieja sin revocar",
+      "description": "La rotación se aplicó pero el broker no pudo revocar la anterior ({detalle}). Revisá el broker y revocá a mano el token viejo del usuario de ntfy."
     }
   },
   "services": {
-    "aplicar": {
-      "name": "Aplicar credencial",
-      "description": "Lee el secreto de la bóveda y lo aplica a la entrada de ntfy, aunque ya coincida."
+    "rotar": {
+      "name": "Rotar la credencial de ntfy",
+      "description": "Pide una credencial nueva al broker, la aplica a la entrada de ntfy y confirma la rotación para que el broker revoque la anterior."
     }
   }
 }

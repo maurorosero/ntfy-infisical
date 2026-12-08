@@ -1,61 +1,126 @@
 # SPDX-License-Identifier: MIT
-"""ntfy · Infisical: mantiene la credencial de ntfy al día desde la bóveda.
+"""ntfy · rotación por broker.
 
-La integración no publica ni suscribe: su único trabajo es leer el secreto de
-Infisical y escribirlo en la entrada de la integración `ntfy`, en proceso y sin
-usar la API de Home Assistant.
+Esta integración no publica ni suscribe: le pide al broker una credencial nueva
+de ntfy, la aplica a la entrada de la integración `ntfy` y confirma la rotación
+para que el broker revoque la anterior. Se dispara sola cada N días, al arrancar
+y por el servicio `ntfy_infisical.rotar`.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
+import time
+from datetime import timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.storage import Store
 
-from .boveda import BovedaAuthError, BovedaError, BovedaSinSecreto, esta_cifrada
-from .const import DOMAIN, EVENTO_APLICADO, OBLIGATORIAS
-from .sincronizacion import SyncError, aplicar
+from .broker import (
+    BrokerCredencialInvalida,
+    BrokerError,
+    BrokerSinAutorizacion,
+    BrokerSinToken,
+    esta_cifrada,
+)
+from .const import (
+    AVISO_BROKER,
+    AVISO_CREDENCIAL,
+    AVISO_REVOCACION,
+    AVISO_ROTACION,
+    AVISO_SIN_AUTORIZACION,
+    AVISOS,
+    DOMAIN,
+    EVENTO_ROTADO,
+    INTERVALO_COMPROBACION,
+    OBLIGATORIAS,
+    RETRASO_ARRANQUE,
+)
+from .rotacion import RotacionError, rotar
 
 _LOGGER = logging.getLogger(__name__)
 
+SERVICIO = "rotar"
+
 
 class Runtime:
-    """Estado vivo de una entrada: la tarea de arranque y la sincronización."""
+    """Estado vivo de una entrada: el almacén, los temporizadores y el cerrojo."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
-        self.tarea: asyncio.Task[None] | None = None
+        self.store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+        self._en_curso = False
+        self._cancelar: list[Any] = []
 
-    def async_arrancar(self) -> None:
-        """Lanza la primera sincronización sin bloquear el arranque de HA."""
-        self.tarea = self.hass.async_create_task(self._async_primera())
+    async def async_ultima(self) -> float | None:
+        datos = await self.store.async_load() or {}
+        ultima = datos.get("ultima")
+        return float(ultima) if ultima else None
 
-    async def _async_primera(self) -> None:
+    async def async_rotar(self, *, forzar: bool = False) -> dict[str, Any]:
+        """Rota si toca. Un intento a la vez: dos a la vez dejarían dos tokens."""
+        if self._en_curso:
+            return {"rotada": False, "motivo": "ya hay una rotación en curso"}
+        self._en_curso = True
         try:
-            cambiada = await aplicar(self.hass, self.entry)
-        except (BovedaError, SyncError) as err:
-            await self._async_avisar(err)
-            return
-        await self._async_limpiar_aviso()
-        if cambiada:
-            _LOGGER.info("ntfy_infisical: credencial de ntfy actualizada desde la bóveda")
+            resultado = await rotar(self.hass, self.entry, await self.async_ultima(), forzar=forzar)
+        except BrokerCredencialInvalida as err:
+            self._avisar(AVISO_CREDENCIAL, str(err))
+            raise
+        except BrokerSinAutorizacion as err:
+            self._avisar(AVISO_SIN_AUTORIZACION, str(err))
+            raise
+        except (BrokerError, BrokerSinToken) as err:
+            self._avisar(AVISO_BROKER, str(err))
+            raise
+        except RotacionError as err:
+            self._avisar(AVISO_ROTACION, str(err))
+            raise
+        finally:
+            self._en_curso = False
 
-    async def _async_avisar(self, err: Exception) -> None:
-        """Deja un aviso reparable en la interfaz, sin tumbar la integración."""
-        if isinstance(err, BovedaAuthError):
-            clave = "service_token_invalido"
-        elif isinstance(err, BovedaSinSecreto):
-            clave = "secreto_ausente"
-        elif isinstance(err, SyncError):
-            clave = "sincronizacion_fallida"
+        for clave in AVISOS:
+            ir.async_delete_issue(self.hass, DOMAIN, clave)
+
+        if resultado.get("rotada"):
+            await self.store.async_save(
+                {
+                    "ultima": time.time(),
+                    "rotacion": resultado.get("rotacion"),
+                    "identidad": self.entry.data.get("identidad"),
+                }
+            )
+            if not resultado.get("revocado"):
+                self._avisar(
+                    AVISO_REVOCACION,
+                    "el token nuevo quedó en uso pero el anterior no se pudo revocar",
+                )
+            self.hass.bus.async_fire(
+                EVENTO_ROTADO,
+                {
+                    "entry_id": self.entry.entry_id,
+                    "rotacion": resultado.get("rotacion"),
+                    "revocado": resultado.get("revocado"),
+                },
+            )
+            _LOGGER.info(
+                "ntfy_infisical: credencial rotada (%s) · anterior revocado: %s",
+                resultado.get("token"),
+                resultado.get("revocado"),
+            )
         else:
-            clave = "boveda_inaccesible"
-        _LOGGER.warning("ntfy_infisical: %s", err)
+            _LOGGER.debug("ntfy_infisical: %s", resultado.get("motivo"))
+        return resultado
+
+    def _avisar(self, clave: str, detalle: str) -> None:
+        """Deja un aviso reparable, sin tumbar la integración."""
+        _LOGGER.warning("ntfy_infisical: %s", detalle)
         ir.async_create_issue(
             self.hass,
             DOMAIN,
@@ -63,29 +128,31 @@ class Runtime:
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key=clave,
-            translation_placeholders={"detalle": str(err)},
+            translation_placeholders={"detalle": detalle[:250]},
         )
 
-    async def _async_limpiar_aviso(self) -> None:
-        for clave in (
-            "service_token_invalido",
-            "secreto_ausente",
-            "sincronizacion_fallida",
-            "boveda_inaccesible",
-        ):
-            ir.async_delete_issue(self.hass, DOMAIN, clave)
-
-    async def async_sincronizar(self) -> None:
-        """Servicio manual: aplica y deja el aviso que corresponda."""
+    async def _async_intentar(self, _ahora: Any = None) -> None:
+        """Una pasada: si falla, el aviso ya quedó y no se propaga a HA."""
         try:
-            cambiada = await aplicar(self.hass, self.entry, forzar=True)
-        except (BovedaError, SyncError) as err:
-            await self._async_avisar(err)
-            raise
-        await self._async_limpiar_aviso()
-        self.hass.bus.async_fire(
-            EVENTO_APLICADO, {"entry_id": self.entry.entry_id, "cambiada": cambiada}
+            await self.async_rotar()
+        except Exception:
+            return
+
+    @callback
+    def async_programar(self) -> None:
+        """Primera pasada tras el arranque y luego una comprobación periódica."""
+        self._cancelar.append(async_call_later(self.hass, RETRASO_ARRANQUE, self._async_intentar))
+        self._cancelar.append(
+            async_track_time_interval(
+                self.hass, self._async_intentar, timedelta(**INTERVALO_COMPROBACION)
+            )
         )
+
+    @callback
+    def async_parar(self) -> None:
+        for cancelar in self._cancelar:
+            cancelar()
+        self._cancelar.clear()
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -97,22 +164,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime = Runtime(hass, entry)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = runtime
 
-    if not hass.services.has_service(DOMAIN, "aplicar"):
-        hass.services.async_register(DOMAIN, "aplicar", _aplicar_todas)
-    runtime.async_arrancar()
+    if not hass.services.has_service(DOMAIN, SERVICIO):
+        hass.services.async_register(DOMAIN, SERVICIO, _rotar_todas)
+
+    runtime.async_programar()
     return True
 
 
-async def _aplicar_todas(hass: HomeAssistant, _: ServiceCall) -> None:
-    """El servicio aplica en cada entrada configurada, no en una sola."""
+async def _rotar_todas(hass: HomeAssistant, llamada: ServiceCall) -> None:
+    """El servicio rota en cada entrada configurada, no en una sola."""
+    forzar = bool(llamada.data.get("forzar", True))
     for runtime in list(hass.data.get(DOMAIN, {}).values()):
-        await runtime.async_sincronizar()
+        await runtime.async_rotar(forzar=forzar)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     runtime: Runtime | None = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
-    if runtime is not None and runtime.tarea is not None and not runtime.tarea.done():
-        runtime.tarea.cancel()
+    if runtime is not None:
+        runtime.async_parar()
     if not hass.data.get(DOMAIN):
-        hass.services.async_remove(DOMAIN, "aplicar")
+        hass.services.async_remove(DOMAIN, SERVICIO)
     return True

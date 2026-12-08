@@ -1,6 +1,16 @@
 # SPDX-License-Identifier: MIT
-aplicar:
-  name: Aplicar credencial
+rotar:
+  name: Rotar la credencial de ntfy
   description: >-
-    Lee el secreto de la bóveda y lo aplica a la entrada de ntfy, aunque ya
-    coincida.
+    Pide una credencial nueva al broker, la aplica a la entrada de ntfy y
+    confirma la rotación para que el broker revoque la anterior.
+  fields:
+    forzar:
+      name: Forzar
+      description: >-
+        Rota aunque todavía no hayan pasado los días configurados. Se usa para
+        rotar a mano cuando una credencial se comprometió.
+      required: false
+      default: true
+      selector:
+        boolean:

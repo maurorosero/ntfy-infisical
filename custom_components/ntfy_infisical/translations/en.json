@@ -2,69 +2,77 @@
   "config": {
     "step": {
       "user": {
-        "title": "Sync the ntfy credential",
-        "description": "Where the secret is read from and which ntfy entry it is applied to.",
+        "title": "Rotate the ntfy credential",
+        "description": "Which broker issues the new credential and which ntfy entry it is applied to.",
         "data": {
-          "url": "Infisical URL",
-          "project_id": "Project",
-          "environment": "Environment",
-          "path": "Secret path",
-          "secret_key": "Secret name",
-          "service_token": "Service token",
+          "infisical_url": "Infisical URL",
+          "broker_url": "Broker URL",
+          "identidad": "Machine identity",
+          "client_id": "Carnet client ID",
+          "client_secret": "Carnet client secret",
           "entry_id": "ntfy entry",
+          "ntfy_url": "ntfy URL",
+          "dias": "Rotate every (days)",
+          "topic_prueba": "Test publish topic",
           "verify_ssl": "Verify certificate"
         }
       },
       "reconfigure": {
-        "title": "Reconfigure the sync",
-        "description": "Leave the service token empty to keep the current one.",
+        "title": "Reconfigure the rotation",
+        "description": "Leave the client secret empty to keep the current one.",
         "data": {
-          "url": "Infisical URL",
-          "project_id": "Project",
-          "environment": "Environment",
-          "path": "Secret path",
-          "secret_key": "Secret name",
-          "service_token": "Service token",
+          "infisical_url": "Infisical URL",
+          "broker_url": "Broker URL",
+          "identidad": "Machine identity",
+          "client_id": "Carnet client ID",
+          "client_secret": "Carnet client secret",
           "entry_id": "ntfy entry",
+          "ntfy_url": "ntfy URL",
+          "dias": "Rotate every (days)",
+          "topic_prueba": "Test publish topic",
           "verify_ssl": "Verify certificate"
         }
       }
     },
     "error": {
-      "cannot_connect": "Could not reach the vault.",
-      "invalid_auth": "The vault rejected the service token.",
-      "sin_secreto": "The vault answered but does not carry that secret.",
-      "credencial_invalida": "The secret is not shaped like an ntfy credential.",
-      "sin_destino": "The selected ntfy entry no longer exists."
+      "cannot_connect": "Could not reach Infisical.",
+      "invalid_auth": "Infisical rejected the carnet: check the client ID and client secret.",
+      "broker_inaccesible": "The broker did not answer.",
+      "ip_no_autorizada": "The broker does not accept requests from this address.",
+      "falta_url_ntfy": "The ntfy URL is missing."
     },
     "abort": {
-      "already_configured": "That combination is already configured.",
+      "already_configured": "That broker and entry combination is already configured.",
       "sin_entrada_ntfy": "The ntfy integration has to be set up first.",
-      "reconfigure_successful": "The sync was reconfigured."
+      "reconfigure_successful": "The rotation was reconfigured."
     }
   },
   "issues": {
-    "service_token_invalido": {
-      "title": "The Infisical service token does not work",
-      "description": "The vault answered {detalle}. Reconfigure the integration with a valid token; meanwhile the ntfy entry keeps the credential it already had."
+    "credencial_rechazada": {
+      "title": "The identity carnet does not work",
+      "description": "Infisical rejected the carnet ({detalle}). Reconfigure the integration with a valid client secret; meanwhile the ntfy entry keeps the credential it already had."
     },
-    "secreto_ausente": {
-      "title": "The secret is not in the vault",
-      "description": "The read failed with {detalle}. Check the path and the secret name; the ntfy entry keeps its previous credential."
+    "broker_inaccesible": {
+      "title": "Could not reach the broker",
+      "description": "The request failed with {detalle}. The ntfy entry keeps the credential it already had."
     },
-    "sincronizacion_fallida": {
-      "title": "The credential could not be applied",
-      "description": "The write failed with {detalle}. The previous value of the ntfy entry was restored."
+    "identidad_sin_autorizacion": {
+      "title": "The broker does not authorize this identity",
+      "description": "The broker answered {detalle}. Add the identity to the broker map or check its name."
     },
-    "boveda_inaccesible": {
-      "title": "Could not reach the vault",
-      "description": "The read failed with {detalle}. The ntfy entry keeps the credential it already had."
+    "rotacion_fallida": {
+      "title": "The rotation could not be completed",
+      "description": "The rotation failed with {detalle}. The previous credential of the ntfy entry was restored."
+    },
+    "revocacion_fallida": {
+      "title": "An old credential was left unrevoked",
+      "description": "The rotation was applied but the broker could not revoke the previous one ({detalle}). Check the broker and revoke the old token of the ntfy user by hand."
     }
   },
   "services": {
-    "aplicar": {
-      "name": "Apply credential",
-      "description": "Reads the secret from the vault and applies it to the ntfy entry even if it already matches."
+    "rotar": {
+      "name": "Rotate the ntfy credential",
+      "description": "Asks the broker for a new credential, applies it to the ntfy entry and confirms the rotation so the broker revokes the previous one."
     }
   }
 }
