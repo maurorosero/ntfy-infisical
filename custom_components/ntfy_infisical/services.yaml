@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MIT
+aplicar:
+  name: Aplicar credencial
+  description: >-
+    Lee el secreto de la bóveda y lo aplica a la entrada de ntfy, aunque ya
+    coincida.

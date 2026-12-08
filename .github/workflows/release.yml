@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# Un tag vX.Y.Z publica la release con la sección del CHANGELOG. HACS instala
+# desde el tag, así que la versión del manifest y el nombre del tag coinciden.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    name: publicar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: la versión del manifest coincide con el tag
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          tag = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          manifest = json.loads(
+              pathlib.Path("custom_components/ntfy_infisical/manifest.json").read_text()
+          )
+          assert manifest["version"] == tag, f"manifest {manifest['version']} != tag {tag}"
+          print("version", tag)
+          PY
+      - name: notas del changelog
+        run: |
+          python - <<'PY'
+          import os, pathlib, re
+          tag = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          texto = pathlib.Path("CHANGELOG.md").read_text()
+          m = re.search(rf"^## {re.escape(tag)}\n(.*?)(?=^## |\Z)", texto, re.S | re.M)
+          pathlib.Path("notas.md").write_text((m.group(1).strip() if m else f"Release {tag}.") + "\n")
+          PY
+      - name: crear la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --notes-file notas.md

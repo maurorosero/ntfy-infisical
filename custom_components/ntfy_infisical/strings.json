@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sincronizar la credencial de ntfy",
+        "description": "De dónde se lee el secreto y a qué entrada de ntfy se le aplica.",
+        "data": {
+          "url": "URL de Infisical",
+          "project_id": "Proyecto",
+          "environment": "Entorno",
+          "path": "Ruta del secreto",
+          "secret_key": "Nombre del secreto",
+          "service_token": "Token del servicio",
+          "entry_id": "Entrada de ntfy",
+          "verify_ssl": "Verificar el certificado"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigurar la sincronización",
+        "description": "Dejá el token del servicio vacío para conservar el actual.",
+        "data": {
+          "url": "URL de Infisical",
+          "project_id": "Proyecto",
+          "environment": "Entorno",
+          "path": "Ruta del secreto",
+          "secret_key": "Nombre del secreto",
+          "service_token": "Token del servicio",
+          "entry_id": "Entrada de ntfy",
+          "verify_ssl": "Verificar el certificado"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No pude hablar con la bóveda.",
+      "invalid_auth": "La bóveda rechazó el token del servicio.",
+      "sin_secreto": "La bóveda respondió, pero no trae ese secreto.",
+      "credencial_invalida": "El secreto no tiene forma de credencial de ntfy.",
+      "sin_destino": "La entrada de ntfy elegida ya no existe."
+    },
+    "abort": {
+      "already_configured": "Esa combinación ya está configurada.",
+      "sin_entrada_ntfy": "Primero hay que configurar la integración ntfy.",
+      "reconfigure_successful": "La sincronización quedó reconfigurada."
+    }
+  },
+  "issues": {
+    "service_token_invalido": {
+      "title": "El token del servicio de Infisical no sirve",
+      "description": "La bóveda respondió {detalle}. Reconfigurá la integración con un token vigente; mientras tanto la entrada de ntfy conserva la credencial que ya tenía."
+    },
+    "secreto_ausente": {
+      "title": "El secreto no está en la bóveda",
+      "description": "La lectura falló con {detalle}. Revisá la ruta y el nombre del secreto; la entrada de ntfy sigue con su credencial anterior."
+    },
+    "sincronizacion_fallida": {
+      "title": "No se pudo aplicar la credencial",
+      "description": "La escritura falló con {detalle}. Se restauró el valor anterior de la entrada de ntfy."
+    },
+    "boveda_inaccesible": {
+      "title": "No pude llegar a la bóveda",
+      "description": "La lectura falló con {detalle}. La entrada de ntfy conserva la credencial que ya tenía."
+    }
+  },
+  "services": {
+    "aplicar": {
+      "name": "Aplicar credencial",
+      "description": "Lee el secreto de la bóveda y lo aplica a la entrada de ntfy, aunque ya coincida."
+    }
+  }
+}

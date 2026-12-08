@@ -1,0 +1,70 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sync the ntfy credential",
+        "description": "Where the secret is read from and which ntfy entry it is applied to.",
+        "data": {
+          "url": "Infisical URL",
+          "project_id": "Project",
+          "environment": "Environment",
+          "path": "Secret path",
+          "secret_key": "Secret name",
+          "service_token": "Service token",
+          "entry_id": "ntfy entry",
+          "verify_ssl": "Verify certificate"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure the sync",
+        "description": "Leave the service token empty to keep the current one.",
+        "data": {
+          "url": "Infisical URL",
+          "project_id": "Project",
+          "environment": "Environment",
+          "path": "Secret path",
+          "secret_key": "Secret name",
+          "service_token": "Service token",
+          "entry_id": "ntfy entry",
+          "verify_ssl": "Verify certificate"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the vault.",
+      "invalid_auth": "The vault rejected the service token.",
+      "sin_secreto": "The vault answered but does not carry that secret.",
+      "credencial_invalida": "The secret is not shaped like an ntfy credential.",
+      "sin_destino": "The selected ntfy entry no longer exists."
+    },
+    "abort": {
+      "already_configured": "That combination is already configured.",
+      "sin_entrada_ntfy": "The ntfy integration has to be set up first.",
+      "reconfigure_successful": "The sync was reconfigured."
+    }
+  },
+  "issues": {
+    "service_token_invalido": {
+      "title": "The Infisical service token does not work",
+      "description": "The vault answered {detalle}. Reconfigure the integration with a valid token; meanwhile the ntfy entry keeps the credential it already had."
+    },
+    "secreto_ausente": {
+      "title": "The secret is not in the vault",
+      "description": "The read failed with {detalle}. Check the path and the secret name; the ntfy entry keeps its previous credential."
+    },
+    "sincronizacion_fallida": {
+      "title": "The credential could not be applied",
+      "description": "The write failed with {detalle}. The previous value of the ntfy entry was restored."
+    },
+    "boveda_inaccesible": {
+      "title": "Could not reach the vault",
+      "description": "The read failed with {detalle}. The ntfy entry keeps the credential it already had."
+    }
+  },
+  "services": {
+    "aplicar": {
+      "name": "Apply credential",
+      "description": "Reads the secret from the vault and applies it to the ntfy entry even if it already matches."
+    }
+  }
+}

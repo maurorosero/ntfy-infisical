@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.changes/release-*.md
+.DS_Store
