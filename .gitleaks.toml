@@ -6,6 +6,6 @@ title = "ntfy-infisical"
 [extend]
 useDefault = true
 
-[[allowlists]]
+[allowlist]
 description = "credenciales de mentira en las pruebas"
 paths = ['''tests/.*''']
