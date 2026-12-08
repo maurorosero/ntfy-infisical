@@ -30,7 +30,7 @@ Si `PYTHONPATH` apunta a otro entorno, limpialo al invocar Python:
 
 ```sh
 tools/check.sh                     # ruff, formato, tests, SPDX, assets y versión
-python tools/make_brand.py         # regenera icon.png y logo.png
+python tools/make_brand.py         # regenera icon.png
 ```
 
 La validación pesada la hacen `hassfest` y la acción de HACS en el CI.
@@ -57,7 +57,7 @@ custom_components/ntfy_infisical/
   strings.json        fuente de traducciones
   translations/       en.json
   services.yaml       declaración del servicio
-  brand/              icon.png y logo.png
+  brand/              icon.png
 tests/                pruebas de boveda.py con Python pelado
 tools/                validación, cabeceras SPDX y generador de marca
 .changes/             fragmentos de changelog

@@ -13,7 +13,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 MARCA = RAIZ / "custom_components" / "ntfy_infisical" / "brand"
-ESPERADO = {"icon.png": 256, "logo.png": 256}
+ESPERADO = {"icon.png": 256}
 
 
 def tamano_png(ruta: Path) -> tuple[int, int]:

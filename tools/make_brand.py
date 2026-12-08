@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: MIT
-"""Dibuja icon.png y logo.png sin dependencias (PNG a mano con zlib).
+"""Dibuja icon.png sin dependencias (PNG a mano con zlib).
 
 El dibujo es un candado: la credencial que la integración mantiene bajo llave.
+No se genera un logo aparte: hassfest avisa si es idéntico al icono, y Home
+Assistant usa el icono cuando falta el logo.
 """
 
 from __future__ import annotations
@@ -79,7 +81,7 @@ def dibujar(lado: int) -> bytes:
 def main() -> int:
     destino = Path(__file__).resolve().parents[1] / "custom_components" / "ntfy_infisical" / "brand"
     destino.mkdir(parents=True, exist_ok=True)
-    for nombre, lado in (("icon.png", 256), ("logo.png", 256)):
+    for nombre, lado in (("icon.png", 256),):
         (destino / nombre).write_bytes(dibujar(lado))
         print(f"{nombre}: {lado}x{lado}")
     return 0
