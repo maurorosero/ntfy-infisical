@@ -52,7 +52,7 @@ def test_las_urls_de_ntfy_son_las_del_contrato():
 
 @pytest.mark.parametrize(
     "valor",
-    ["tk_abcdefghij", "tk_9dgn2m3n4o5p6q7r8s9t0u1v", "tk_ABC123_xyz"],
+    ["tk_ejemplo_uno", "tk_ejemplo_no_real_2", "tk_EJEMPLO_dos"],
 )
 def test_reconoce_credenciales_de_ntfy(valor):
     assert parece_credencial_ntfy(valor)
@@ -68,7 +68,7 @@ def test_rechaza_lo_que_no_es_credencial(valor):
 
 
 def test_extraer_token_del_contrato():
-    assert extraer_token({"token": "tk_abcdefghij1"}) == "tk_abcdefghij1"
+    assert extraer_token({"token": "tk_ejemplo_no_real_1"}) == "tk_ejemplo_no_real_1"
 
 
 @pytest.mark.parametrize("payload", [{}, {"token": ""}, {"token": "nada"}, [], "texto"])
@@ -83,7 +83,7 @@ def test_extraer_rotacion_del_contrato():
 
 def test_extraer_rotacion_falla_sin_identificador():
     with pytest.raises(BrokerSinToken):
-        extraer_rotacion({"token": "tk_abcdefghij1"})
+        extraer_rotacion({"token": "tk_ejemplo_no_real_1"})
 
 
 def test_login_200_no_es_error():
@@ -115,14 +115,14 @@ def test_rotacion_con_error_del_broker_no_es_autorizacion():
 
 def test_con_credencial_no_toca_las_demas_claves():
     datos = {"url": BASE, "username": "ha01", "password": "x"}
-    nuevos = con_credencial(datos, "tk_abcdefghij1")
-    assert nuevos["token"] == "tk_abcdefghij1"
+    nuevos = con_credencial(datos, "tk_ejemplo_no_real_1")
+    assert nuevos["token"] == "tk_ejemplo_no_real_1"
     assert nuevos["url"] == BASE
     assert "token" not in datos
 
 
 def test_sin_credencial_quita_solo_el_token():
-    datos = {"url": BASE, "token": "tk_abcdefghij1"}
+    datos = {"url": BASE, "token": "tk_ejemplo_no_real_1"}
     nuevos = sin_credencial(datos)
     assert "token" not in nuevos
     assert nuevos["url"] == BASE
@@ -130,7 +130,7 @@ def test_sin_credencial_quita_solo_el_token():
 
 def test_detecta_un_campo_cifrado_por_el_almacen():
     assert esta_cifrada({"token": "__ss_v1__abc"})
-    assert not esta_cifrada({"token": "tk_abcdefghij1"})
+    assert not esta_cifrada({"token": "tk_ejemplo_no_real_1"})
     assert not esta_cifrada({})
     assert not esta_cifrada(None)
 

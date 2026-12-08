@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# Las pruebas usan credenciales de mentira para verificar formas y respuestas.
+# Este archivo existe para que eso no se lea como una fuga.
+title = "ntfy-infisical"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "credenciales de mentira en las pruebas"
+paths = ['''tests/.*''']
