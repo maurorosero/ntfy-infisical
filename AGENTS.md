@@ -2,17 +2,19 @@
 
 Guía para agentes de IA que trabajen en este repositorio. Complementa el
 `README.md` (para humanos) con lo que un agente necesita para no equivocarse:
-comandos, convenciones y el ciclo de desarrollo.
+comandos, convenciones, arquitectura y el ciclo de desarrollo.
 
 ## Project
 
 Integración de Home Assistant (`custom_components/ntfy_infisical`). **No publica
-ni suscribe en ntfy**: lee una credencial de Infisical y la escribe en la entrada
-de la integración `ntfy`, para que la rotación de esa credencial no dependa de
-que alguien pegue el token a mano.
+ni suscribe en ntfy**: le pide una credencial nueva a un **broker de rotación**,
+la escribe en la entrada de la integración `ntfy` y confirma la rotación para que
+el broker revoque la anterior.
 
 La escritura se hace en proceso con `async_update_entry`, así que la integración
-**no necesita ninguna credencial de Home Assistant**.
+**no necesita ninguna credencial de Home Assistant**. La única credencial que
+guarda es el carnet de identidad de máquina, que solo sirve para pedir la
+rotación: esa identidad no tiene proyectos asignados en Infisical.
 
 Licencia MIT.
 
@@ -31,6 +33,7 @@ Si `PYTHONPATH` apunta a otro entorno, limpialo al invocar Python:
 ```sh
 tools/check.sh                     # ruff, formato, tests, SPDX, assets y versión
 python tools/make_brand.py         # regenera icon.png
+gitleaks detect --config .gitleaks.toml --no-banner --source .
 ```
 
 La validación pesada la hacen `hassfest` y la acción de HACS en el CI.
@@ -40,7 +43,6 @@ La validación pesada la hacen `hassfest` y la acción de HACS en el CI.
 - Python 3.12, `line-length = 100`. Lo impone `ruff` (`pyproject.toml`).
 - Type hints en toda función pública, incluido `-> None`.
 - `from __future__ import annotations` al inicio del módulo.
-- `Mapping`/`Sequence` de `collections.abc` en firmas, no `dict`/`list`.
 - `pathlib.Path` para rutas; f-strings para texto; `%s` con argumentos en logging.
 - Docstrings en español, una línea de resumen y luego el detalle.
 
@@ -48,20 +50,26 @@ La validación pesada la hacen `hassfest` y la acción de HACS en el CI.
 
 ```
 custom_components/ntfy_infisical/
-  __init__.py         setup/unload, servicio `aplicar`, avisos reparables
-  config_flow.py      alta y reconfiguración por interfaz (incluye el service token)
-  boveda.py           URL, respuesta, forma de la credencial y decisiones — SIN Home Assistant
-  sincronizacion.py   lectura con aiohttp y escritura en la entrada destino
-  const.py            constantes
-  manifest.json       domain y name primero, resto alfabético
-  strings.json        fuente de traducciones
-  translations/       en.json
-  services.yaml       declaración del servicio
-  brand/              icon.png
-tests/                pruebas de boveda.py con Python pelado
-tools/                validación, cabeceras SPDX y generador de marca
-.changes/             fragmentos de changelog
+  __init__.py    setup/unload, temporizadores (arranque + cada 6 h), servicio
+                 `rotar`, avisos reparables y el cerrojo de un intento a la vez
+  config_flow.py alta y reconfiguración: broker, carnet, entrada destino y días
+  broker.py      URLs, clasificación de respuestas, forma del token y fechas
+                 — SIN Home Assistant, por eso es lo que prueban los tests
+  rotacion.py    login, /rotar, validación contra ntfy, escritura, prueba, /confirmar
+  const.py       constantes
+  manifest.json  domain y name primero, resto alfabético
+  strings.json   fuente de traducciones
+  translations/  en.json
+  services.yaml  declaración del servicio
+  brand/         icon.png
+tests/           pruebas de broker.py con Python pelado
+tools/           validación, cabeceras SPDX y generador de marca
+.changes/        fragmentos de changelog
 ```
+
+`broker.py` no importa Home Assistant a propósito: ahí vive todo lo que decide, y
+así se prueba con Python pelado. `rotacion.py` es la única pieza que habla con el
+mundo y con `hass`.
 
 ## Home Assistant rules
 
@@ -73,6 +81,24 @@ tools/                validación, cabeceras SPDX y generador de marca
 - Servicios declarados en `services.yaml` y descritos en `strings.json`.
 - Nunca bloquear el event loop: red con timeout y `async_get_clientsession`.
 
+## El contrato con el broker
+
+```
+POST /rotar      Authorization: Bearer <jwt de la identidad>
+                 → 200 {rotacion, token, identidad, anteriores}
+                 → 401 carnet rechazado · 403 identidad no autorizada
+                 → 503 Infisical no respondió · 500 no pudo crear el token
+
+POST /confirmar  {rotacion, ok:true}  → revoca los anteriores · 500 si no pudo
+                 {rotacion, ok:false} → revoca el nuevo y deja todo como estaba
+
+GET  /salud      → 200 {ok, pendientes}
+```
+
+El broker **nunca devuelve el token anterior**. Si algo falla después de pedir el
+token, hay que confirmar con `ok:false` para que el broker lo revoque: dejarlo
+colgado deja un token válido sin dueño hasta que caduque la rotación pendiente.
+
 ## Known pitfalls
 
 - **El `data` de una entrada puede llegar cifrado.** Si un almacén como
@@ -82,12 +108,19 @@ tools/                validación, cabeceras SPDX y generador de marca
   `ConfigEntryNotReady` en vez de fallar.
 - `entry.data` es `MappingProxyType`: para modificarlo se usa `async_update_entry`
   con un `dict` nuevo, nunca asignación.
-- Escribir la credencial **dispara una recarga** de la entrada destino: hay que
-  esperar a que vuelva a `LOADED` y restaurar el valor anterior si no lo hace.
-- Nunca comparar contra el log ni contra el valor de la bóveda para decidir si se
-  aplicó: la única señal válida es el estado de la entrada.
+- La integración `ntfy` construye su cliente como
+  `Ntfy(url, session, token=entry.data["token"])` y valida con `account()` al
+  cargar: un token malo deja la entrada sin cargar. Por eso se valida **antes** de
+  escribir y se restaura el anterior si no vuelve a `LOADED`.
+- Un token inválido en ntfy devuelve **404**, no 401. La comprobación buena es
+  `/v1/account` y esperar 200.
+- Dos rotaciones a la vez dejarían dos tokens válidos: el `Runtime` se niega a
+  empezar si ya hay una en curso.
 - `hass.services.async_remove` en el unload, o el servicio queda apuntando a un
   runtime muerto.
+- **Nada de credenciales con pinta de reales en las pruebas**: `gitleaks` corre en
+  el CI con `.gitleaks.toml`, que exime `tests/`. Si se agregan valores nuevos,
+  que sean evidentemente de mentira (`tk_ejemplo_…`).
 
 ## Development workflow
 
